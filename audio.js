@@ -37,8 +37,6 @@ export class ArcadeAudio {
     }
     if (name === 'cream') this.tone(290, 185, .18, .14);
     if (name === 'pop') this.tone(960, 360, .055, .06);
-    if (name === 'miss') this.tone(105, 74, .13, .08, 'square');
-    if (name === 'warning') this.tone(440, 660, .20, .08, 'square');
     if (name === 'beam') this.tone(210, 37, .42, .19, 'sawtooth');
     if (name === 'score') [523,659,784,1047].forEach((hz, i) => this.tone(hz, hz, .19, .1, 'triangle', i * .057));
   }

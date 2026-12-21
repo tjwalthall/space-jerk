@@ -1,15 +1,11 @@
-import {space, sprite, ship, sparkle, cannon} from './art.js';
+import {space, recipe, layout, drawGame} from './art.js';
+import {lettering} from './lettering.js';
 import {ArcadeAudio} from './audio.js';
-import {COLUMNS, SHIFT, WARNING, levelAt, intervalAt, createBoard, targetRow, pickRows, clearRows} from './rules.js';
+import {SHIFT, aim, createGame, serve, advanceCannon} from './rules.js';
 
 const $ = id => document.getElementById(id);
 const ctx = $('field').getContext('2d');
-ctx.imageSmoothingEnabled = false;
 const audio = new ArcadeAudio();
-const ingredientSprites = [1, 'drop', 'scoop'];
-const effects = ['glass', 'beer', 'cream'];
-const rowY = [74, 126, 178];
-const columnX = column => 65 + column * 70;
 const formatScore = value => String(value).padStart(6, '0');
 const storageKey = 'space-jerk-scores-v1';
 const prefersReducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -24,205 +20,112 @@ try {
 
 let mode = 'title';
 let game;
+let shots = [];
+let hits = [];
 let time = 0;
 let previousFrame;
 let movement;
-let noticeUntil = 0;
 
 function show(screen) {
   mode = screen;
   movement = undefined;
   for (const id of overlays) $(id).hidden = id !== screen;
-  if (screen !== 'play') $('warning').hidden = true;
+  $('hud').hidden = $('touch').hidden = screen !== 'play';
+  $('utility').hidden = screen === 'play';
+  resize();
+}
+
+function resize() {
+  const field = $('field');
+  const scale = Math.min(2, 1728 / Math.max(field.clientWidth, field.clientHeight));
+  field.width = Math.round(field.clientWidth * scale);
+  field.height = Math.round(field.clientHeight * scale);
+  ctx.imageSmoothingEnabled = true;
 }
 
 function start() {
   audio.unlock();
   audio.next = audio.step = 0;
-  game = {
-    time: 0, score: 0, column: 2, x: columnX(2), board: createBoard(),
-    pending: [], particles: [], transforms: [], beams: [],
-    cycle: 0, lastRows: [], target: [], beamAt: intervalAt(0),
-    cycleStart: 0, shotAt: -1
-  };
-  noticeUntil = 0;
+  shots = [];
+  hits = [];
   show('play');
-  $('launch').blur();
-  $('again').blur();
+  game = createGame(ctx.canvas.width < ctx.canvas.height ? 6 : 9);
   updateHud();
+  document.activeElement.blur();
 }
 
 function updateHud() {
-  $('score').textContent = formatScore(game?.score ?? 0);
-  $('best').textContent = formatScore(Math.max(leaders[0]?.score ?? 0, game?.score ?? 0));
-  $('level').textContent = String(levelAt(game?.time ?? 0)).padStart(2, '0');
-  const remaining = Math.ceil(SHIFT - (game?.time ?? 0));
-  $('time').textContent = `0${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}`;
-  $('charge').value = mode === 'play' ? (game.time - game.cycleStart) / (game.beamAt - game.cycleStart) : 0;
-  $('cannon-state').textContent = mode !== 'play' ? 'STANDBY' :
-    game.target.length ? 'LOCKED' : game.beams.length ? 'FIRING' : 'CHARGING';
+  const remaining = Math.ceil(SHIFT - game.time);
+  lettering($('score'), formatScore(game.score), true);
+  lettering($('time'), Math.floor(remaining / 60) + ':' + String(remaining % 60).padStart(2, '0'), true);
 }
 
-function launch(ingredient) {
-  if (mode !== 'play' || $('instructions').open || game.time < game.shotAt) return;
-  const {column} = game;
-  const row = targetRow(game.board, column, ingredient, game.pending);
-  if (row === -1) {
-    const messages = ['COLUMN FULL', 'NEED AN EMPTY GLASS', 'NEED ROOT BEER IN A GLASS'];
-    if (!game.target.length) notice(messages[ingredient], .7);
-    audio.effect('miss');
-    game.shotAt = game.time + .11;
+function playing() {
+  return mode === 'play' && !$('instructions').open && !document.hidden;
+}
+
+function launch() {
+  if (!playing()) return;
+  const order = serve(game);
+  if (!order) {
+    audio.effect('pop');
     return;
   }
-  const duration = (237 - rowY[row]) / 550;
-  game.pending.push({row, column, ingredient, start: game.time, arrival: game.time + duration});
-  game.shotAt = game.time + .105;
-  audio.effect(effects[ingredient]);
-}
-
-function notice(message, seconds) {
-  $('warning').textContent = message;
-  $('warning').hidden = false;
-  noticeUntil = game.time + seconds;
+  const duration = prefersReducedMotion ? 0 : .085 + .16 * order.row / game.rows;
+  if (duration) shots.push({...order, start: game.time, duration});
+  audio.effect(['glass', 'beer', 'cream'][order.stage - 1]);
 }
 
 function move(direction) {
-  if (mode === 'play' && !$('instructions').open) {
-    game.column = Math.max(0, Math.min(COLUMNS - 1, game.column + direction));
+  if (!playing()) return;
+  game.direction = direction;
+  const column = game.column;
+  for (let i = column + direction; i >= 0 && i < game.columns; i += direction) {
+    if (game.board[i].at(-1) < 3) {
+      game.column = i;
+      break;
+    }
   }
 }
 
 function beginMove(direction, owner) {
-  if (mode !== 'play' || $('instructions').open) return;
+  if (!playing()) return;
   move(direction);
   movement = {direction, owner, next: time + .22};
 }
 
-function bubbles(x, y, finished) {
-  const colors = finished ? ['#fff5bf', '#ffd06c', '#f7952b'] : ['#cd7334', '#f6b766', '#a16f60'];
-  const count = prefersReducedMotion ? 4 : finished ? 22 : 10;
-  for (let i = 0; i < count; i++) {
-    const angle = Math.random() * 2 * Math.PI;
-    const speed = 14 + Math.random() * 55;
-    game.particles.push({
-      x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed - 12,
-      life: .25 + Math.random() * .55, size: Math.random() < .7 ? 1 : 2, color: colors[i % colors.length]
-    });
-  }
-}
-
-function fire() {
-  const rows = game.target;
-  const {points, cleared} = clearRows(game.board, rows);
-  game.score += points;
-  game.beams = rows.map(row => ({row, until: game.time + .30, points: points ?
-    cleared.filter(cell => cell.row === row && cell.stage === 3).length : 0}));
-  for (const cell of cleared) {
-    const x = columnX(cell.column);
-    const y = rowY[cell.row];
-    bubbles(x, y, cell.stage === 3);
-    if (cell.stage === 3) game.transforms.push({x, y, until: game.time + .85});
-  }
-  // The cannon also vaporizes shots that are still inbound to the cleared rows.
-  game.pending = game.pending.filter(shot => !rows.includes(shot.row));
-  game.lastRows = rows;
-  game.target = [];
-  game.cycle++;
-  game.cycleStart = game.time;
-  game.beamAt = Math.min(SHIFT, game.time + intervalAt(game.time));
-  audio.effect('beam');
-  if (points) audio.effect('score');
-  notice(points ? `+${points} POINTS` : 'ROW CLEARED', .9);
-}
-
 function update(dt) {
-  if (mode !== 'play' || $('instructions').open || document.hidden) return;
+  if (!playing()) return;
   game.time = Math.min(SHIFT, game.time + dt);
   if (movement && time >= movement.next) {
     move(movement.direction);
-    movement.next = time + .15;
+    movement.next = time + .14;
   }
-  game.x += (columnX(game.column) - game.x) * Math.min(1, dt * 24);
-  for (const shot of game.pending) {
-    if (shot.arrival <= game.time) {
-      game.board[shot.row][shot.column] = shot.ingredient + 1;
-      audio.effect('pop');
-    }
+  if (game.waiting && !aim(game)) game.cannon.armed = true;
+  game.ship += (game.column - game.ship) * Math.min(1, dt * 22);
+  const hit = advanceCannon(game);
+  if (hit) {
+    game.nextServe = game.time + .18;
+    hits.push({...hit, time: game.time});
+    shots = shots.filter(shot => shot.column !== hit.column);
+    audio.effect('beam');
+    if (hit.awards.some(Boolean)) audio.effect('score');
   }
-  game.pending = game.pending.filter(shot => shot.arrival > game.time);
-  if (!game.target.length && game.beamAt - game.time <= WARNING) {
-    game.target = pickRows(game.board, game.lastRows, levelAt(game.time), game.cycle);
-    notice(`⚠ ROW ${game.target.map(row => row + 1).sort().join(' + ')} LOCKED`, WARNING);
-    audio.effect('warning');
+  // Drain a full-board burst in order, keeping each newly launched ingredient visible.
+  if (game.waiting && game.time >= game.nextServe && aim(game)) {
+    game.waiting--;
+    launch();
+    game.nextServe = game.time + .055;
   }
-  if (game.time >= game.beamAt) fire();
-  if (game.time >= noticeUntil) $('warning').hidden = true;
-  game.beams = game.beams.filter(beam => beam.until > game.time);
-  game.transforms = game.transforms.filter(effect => effect.until > game.time);
-  for (const particle of game.particles) {
-    particle.life -= dt;
-    particle.x += particle.vx * dt;
-    particle.y += particle.vy * dt;
-    particle.vy += dt * 35;
-  }
-  game.particles = game.particles.filter(particle => particle.life > 0);
+  hits = hits.filter(hit => game.time - hit.time < 1);
+  shots = shots.filter(shot => {
+    if (game.time - shot.start < shot.duration) return true;
+    audio.effect('pop');
+    return false;
+  });
   audio.music(game.time);
-  if (game.time >= SHIFT) finish();
   updateHud();
-}
-
-function draw() {
-  const idle = mode === 'title' || mode === 'crawl';
-  const visualTime = prefersReducedMotion ? 0 : time;
-  space(ctx, visualTime, idle, 0, 300);
-  if (idle) return;
-  cannon(ctx, visualTime, game.target.length > 0);
-  for (const [row, values] of game.board.entries()) {
-    const y = rowY[row];
-    if (game.target.includes(row)) {
-      ctx.fillStyle = '#ffc155';
-      ctx.fillRect(10, y - 9, 2, 18);
-      ctx.fillRect(468, y - 9, 2, 18);
-      ctx.font = 'bold 8px monospace';
-      ctx.fillText(String(row + 1), 17, y + 3);
-      ctx.fillText(String(row + 1), 458, y + 3);
-    }
-    values.forEach((stage, column) => {
-      if (stage) sprite(ctx, stage, columnX(column), y + Math.round(Math.sin(visualTime * 3 + column) * 1.1), visualTime);
-    });
-  }
-  for (const shot of game.pending) {
-    const progress = Math.max(0, (game.time - shot.start) / (shot.arrival - shot.start));
-    const y = 237 + (rowY[shot.row] - 237) * progress;
-    sprite(ctx, ingredientSprites[shot.ingredient], columnX(shot.column), y);
-  }
-  for (const beam of game.beams) {
-    const y = rowY[beam.row];
-    ctx.globalAlpha = Math.min(1, (beam.until - game.time) * 4);
-    ctx.fillStyle = '#9d4a19';
-    ctx.fillRect(237, 36, 6, y - 36);
-    ctx.fillRect(0, y - 6, 480, 13);
-    ctx.fillStyle = '#ffb746';
-    ctx.fillRect(0, y - 3, 480, 7);
-    ctx.fillStyle = '#fff0b3';
-    ctx.fillRect(0, y, 480, 2);
-    ctx.globalAlpha = 1;
-  }
-  for (const effect of game.transforms) {
-    const y = effect.y - (effect.until - game.time < .6 ? (.6 - effect.until + game.time) * 30 : 0);
-    sprite(ctx, 'can', effect.x, y);
-    sparkle(ctx, effect.x + 12, y - 8, 4, '#ffca57');
-  }
-  for (const particle of game.particles) {
-    ctx.globalAlpha = Math.min(1, particle.life * 3);
-    ctx.fillStyle = particle.color;
-    ctx.fillRect(Math.round(particle.x), Math.round(particle.y), particle.size, particle.size);
-  }
-  ctx.globalAlpha = 1;
-  ctx.fillStyle = '#b17b5c';
-  ctx.fillRect(columnX(game.column) - 5, 222, 11, 1);
-  ctx.fillRect(columnX(game.column) - 2, 218, 5, 1);
-  ship(ctx, game.x, 274, visualTime);
+  if (game.time >= SHIFT) finish();
 }
 
 function finish() {
@@ -251,7 +154,7 @@ $('entry').addEventListener('submit', event => {
   try { localStorage.setItem(storageKey, JSON.stringify(leaders)); } catch { /* Keep scores in memory. */ }
   $('entry').hidden = true;
   renderScores();
-  updateHud();
+
   $('again').focus();
 });
 
@@ -268,20 +171,26 @@ $('help').addEventListener('click', () => {
   movement = undefined;
   $('instructions').showModal();
 });
+$('timer').addEventListener('click', () => $('help').click());
 $('close-help').addEventListener('click', () => $('instructions').close());
 $('sound').addEventListener('click', () => {
   audio.enabled = !audio.enabled;
   if (audio.enabled) audio.unlock();
   $('sound').setAttribute('aria-pressed', audio.enabled);
-  $('sound').querySelector('span').textContent = audio.enabled ? 'SOUND ON' : 'SOUND OFF';
+  $('toggle-audio').textContent = audio.enabled ? 'SOUND ON' : 'SOUND OFF';
 });
 
-for (const button of document.querySelectorAll('[data-shot]')) {
-  const ingredient = Number(button.dataset.shot);
-  const icon = button.querySelector('canvas').getContext('2d');
-  sprite(icon, ingredientSprites[ingredient], 13, 14);
-  button.addEventListener('click', () => launch(ingredient));
-}
+$('toggle-audio').addEventListener('click', () => $('sound').click());
+$('serve').addEventListener('click', launch);
+$('field').addEventListener('pointerdown', event => {
+  if (!playing() || event.button !== 0) return;
+  const grid = layout(ctx, game);
+  const x = event.offsetX * grid.w / ctx.canvas.clientWidth;
+  const column = Math.round((x - grid.x(0)) / grid.pitch);
+  game.column = Math.max(0, Math.min(game.columns - 1, column));
+  launch();
+});
+
 for (const button of document.querySelectorAll('[data-move]')) {
   const direction = Number(button.dataset.move);
   button.addEventListener('pointerdown', event => {
@@ -298,34 +207,48 @@ for (const button of document.querySelectorAll('[data-move]')) {
 }
 
 const directions = {ArrowLeft: -1, ArrowRight: 1, KeyA: -1, KeyD: 1};
-const shots = {Digit1: 0, Digit2: 1, Digit3: 2, KeyZ: 0, KeyX: 1, KeyC: 2};
+
 window.addEventListener('keydown', event => {
-  if ($('instructions').open || event.altKey || event.ctrlKey || event.metaKey) return;
-  if (mode === 'title' && event.code === 'Enter' && document.activeElement === document.body) {
-    opening();
+  if ($('instructions').open || event.altKey || event.ctrlKey || event.metaKey || mode === 'over') return;
+  if (event.code === 'Space' || (event.code === 'Enter' && document.activeElement === document.body)) {
+    event.preventDefault();
+    if (event.repeat) return;
+    if (mode === 'title') opening();
+    else if (mode === 'crawl') start();
+    else if (event.code === 'Space') launch();
     return;
   }
-  if (mode !== 'play') return;
+  if (event.repeat) return;
+  if (event.code === 'KeyM') $('sound').click();
+  if (event.code === 'KeyP' || event.code === 'Escape') $('help').click();
   if (event.code in directions) {
     event.preventDefault();
-    if (!event.repeat) beginMove(directions[event.code], event.code);
-  } else if (event.code in shots) {
-    event.preventDefault();
-    if (!event.repeat) launch(shots[event.code]);
+    beginMove(directions[event.code], event.code);
   }
 });
 window.addEventListener('keyup', event => {
   if (movement?.owner === event.code) movement = undefined;
 });
 window.addEventListener('blur', () => { movement = undefined; });
+window.addEventListener('resize', resize);
+document.addEventListener('visibilitychange', () => { previousFrame = undefined; });
 
 function frame(timestamp) {
-  const dt = previousFrame === undefined ? 0 : Math.min(.05, (timestamp - previousFrame) / 1000);
+  const dt = previousFrame === undefined ? 0 : Math.min(.1, (timestamp - previousFrame) / 1000);
   previousFrame = timestamp;
-  time += dt;
+  if (!$('instructions').open) time += dt;
   update(dt);
-  draw();
+  const visualTime = prefersReducedMotion ? 0 : time;
+  space(ctx, visualTime);
+  if (mode === 'play') drawGame(ctx, game, shots, hits, visualTime);
   requestAnimationFrame(frame);
 }
-updateHud();
+
+$('start').textContent = '▶ JUST PRESS START';
+$('start').disabled = false;
+for (const label of document.querySelectorAll('#hud span, #start, .title p')) {
+  lettering(label, label.textContent);
+}
+recipe(document.querySelector('.recipe canvas').getContext('2d'));
+resize();
 requestAnimationFrame(frame);

@@ -1,21 +1,24 @@
 # SPACE JERK
 
-A browser arcade prototype for the C4 Ultimate Root Beer Float campaign. Build your floats before the orbital caffeine cannon reaches your row.
+A 90-second browser arcade game for C4 Ultimate Root Beer Float.
 
-## Run locally
+## Run
 
-Serve this folder from any static HTTP server. For example, run `python3 -m http.server 8000` here and open [localhost:8000](http://localhost:8000). The game uses browser JavaScript modules and needs no build or install. GitHub Pages can serve `index.html` directly from the root of the repository.
+Serve the repository root with any static server, such as `python3 -m http.server 8000`, and open [localhost:8000](http://localhost:8000). GitHub Pages can serve the root directly. No build is needed.
 
 ## Play
 
-Move with the arrow keys, A/D or the on-screen arrows. Launch a glass with **1**, pour root beer with **2**, and add ice cream with **3**. Z/X/C and the on-screen ingredient buttons also work. Each shot travels to the nearest available slot at the matching stage in your column.
+Press **Space** or tap **Serve** once per ingredient. Three presses place a glass, pour the root beer and add vanilla ice cream. The fountain works up a column and automatically finds the next open spot. Use **← / →** or **A / D** to steer, or tap a column to serve there. A full board banks extra presses until the cannon makes room.
 
-The shift lasts 90 seconds. Finish at least one float before a cannon sweep to score 100 points per float, plus 75 for every pair of completed floats in the same row. You get a 2.7-second lock warning during full cannon cycles. Higher levels shorten the charge and introduce double-row sweeps. High scores are stored in the current browser.
+Watch the moving cannon glow. A vertical strike turns completed floats into cans worth 500 points for the first, 625 for the second, and 125 more for each successive float in that column. Partial orders burst for zero points. The cannon speeds up over the shift. Both landscape (9 × 4) and portrait (6 × 6) have 36 spots. Orientation is chosen when the round starts.
+
+Tap the timer or press **P** for pause and controls. **M** toggles sound. The top five scores are saved in the current browser.
 
 ## Files
 
-- `assets/space-jerk.png` — supplied campaign logo
-- `art.js` — pixel sprites, starfield and background
-- `audio.js` — original synthesized music and effects
-- `rules.js` — targeting, difficulty and scoring
-- `game.js` — timing, rendering, UI and controls
+- `assets/space-jerk.png` is the supplied logo. `assets/fountain.png` and `assets/foam.png` are the two supplied gameplay illustrations used as sprite sheets.
+- `art.js` defines sprite regions, animation and responsive layout.
+- `lettering.js` draws the arcade lettering.
+- `rules.js` handles serving, cannon movement and scoring.
+- `game.js` runs the round, input, animation timing and local leaderboard.
+- `audio.js` synthesizes music and effects.

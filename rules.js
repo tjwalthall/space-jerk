@@ -1,41 +1,85 @@
-export const COLUMNS = 6;
-export const ROWS = 3;
 export const SHIFT = 90;
-export const WARNING = 2.7;
+export const SPOTS = 36;
 
-export const levelAt = time => Math.min(3, 1 + Math.floor(time / 30));
-export const intervalAt = time => [12, 9.5, 7.5][levelAt(time) - 1];
-
-export function createBoard() {
-  return Array.from({length: ROWS}, () => Array(COLUMNS).fill(0));
+export function createGame(columns) {
+  const center = Math.floor(columns / 2);
+  return {
+    columns, rows: SPOTS / columns, time: 0, score: 0,
+    board: Array.from({length: columns}, () => Array(SPOTS / columns).fill(0)),
+    column: center, ship: center, direction: 1, waiting: 0, nextServe: 0,
+    cannon: {from: center, to: center + 1, start: 0, duration: .52, direction: 1,
+      armed: false, ready: 2.5}
+  };
 }
 
-export function targetRow(board, column, ingredient, pending) {
-  for (let row = ROWS - 1; row >= 0; row--) {
-    if (board[row][column] === ingredient && !pending.some(shot => shot.row === row && shot.column === column)) return row;
+// Each column is stored from the bottom up. Aim past completed floats.
+export function aim(game) {
+  let column = game.column;
+  let direction = game.direction;
+  for (let i = 0; i < game.columns * 2; i++) {
+    const row = game.board[column].findIndex(stage => stage < 3);
+    if (row !== -1) return {column, row, direction};
+    if (column + direction < 0 || column + direction >= game.columns) direction *= -1;
+    column += direction;
   }
-  return -1;
+  return null;
 }
 
-export function pickRows(board, previous, level, cycle, random = Math.random) {
-  if (cycle === 0) return [ROWS - 1];
-  const candidates = board.map((row, index) => ({
-    index,
-    weight: row.filter(Boolean).length * 1.1 + random() * level * 2 - (previous.includes(index) ? 2 : 0)
-  })).sort((a, b) => b.weight - a.weight);
-  return candidates.slice(0, level === 3 && cycle % 2 === 0 ? 2 : 1).map(row => row.index);
-}
-
-export function clearRows(board, rows) {
-  let points = 0;
-  const cleared = [];
-  for (const row of rows) {
-    const count = board[row].filter(stage => stage === 3).length;
-    points += 100 * count + 75 * count * (count - 1) / 2;
-    board[row].forEach((stage, column) => {
-      if (stage) cleared.push({row, column, stage});
-      board[row][column] = 0;
-    });
+export function serve(game) {
+  const target = aim(game);
+  if (!target) {
+    game.waiting++;
+    game.cannon.armed = true;
+    return null;
   }
-  return {points, cleared};
+  const {column, row, direction} = target;
+  // Reserve the ingredient immediately, even while earlier shots are in flight.
+  const stage = ++game.board[column][row];
+  game.direction = direction;
+  game.column = column;
+  if (stage === 3) game.column = aim(game)?.column ?? column;
+  return {column, row, stage};
+}
+
+function discharge(game, column) {
+  const cells = game.board[column];
+  let complete = 0;
+  const awards = cells.map(stage => {
+    if (stage !== 3) return 0;
+    const award = 500 + 125 * complete;
+    complete++;
+    return award;
+  });
+  game.score += awards.reduce((total, value) => total + value, 0);
+  game.board[column] = Array(game.rows).fill(0);
+  return {column, cells, awards};
+}
+
+export function cannonPosition(game) {
+  const {from, to, start, duration} = game.cannon;
+  const progress = Math.max(0, Math.min(1, (game.time - start) / duration));
+  return from + (to - from) * progress;
+}
+
+// Plan one crossing ahead so the barrel can glow before an exact vertical hit.
+export function advanceCannon(game, random = Math.random) {
+  const gun = game.cannon;
+  if (game.time < gun.start + gun.duration) return null;
+  const hit = gun.armed ? discharge(game, gun.to) : null;
+  const pace = game.time / SHIFT;
+  if (hit) {
+    const recovery = game.rows === 6 ? 1.95 : 1.25;
+    gun.ready = game.time + recovery + random() * 1.1 - pace * .55;
+  }
+  if (gun.to === 0 || gun.to === game.columns - 1) gun.direction *= -1;
+  gun.from = gun.to;
+  gun.to += gun.direction;
+  gun.start = game.time + (hit ? .18 : 0);
+  gun.duration = .52 - .2 * pace;
+
+  const occupied = game.board.map(column => column[0] > 0);
+  const moreAhead = occupied.some((filled, index) => filled && (index - gun.to) * gun.direction > 0);
+  const ready = gun.start + gun.duration >= gun.ready;
+  gun.armed = ready && (occupied[gun.to] ? !moreAhead || random() < .66 : !occupied.some(Boolean));
+  return hit;
 }
