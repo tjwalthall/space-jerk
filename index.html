@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#13100f">
+<title>SPACE JERK • C4 Ultimate Arcade</title>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="game.js"></script>
+</head>
+<body>
+<main class="cabinet">
+  <header class="masthead">
+    <div class="brand"><b>C4</b><span>ULTIMATE<br><strong>ARCADE</strong></span></div>
+    <div class="utility"><button id="sound" aria-pressed="true">♫ <span>SOUND ON</span></button><button id="help">? <span>HOW TO PLAY</span></button></div>
+  </header>
+  <section class="machine" aria-label="Space Jerk arcade cabinet">
+    <div class="hud">
+      <div><span>1UP SCORE</span><strong id="score">000000</strong></div>
+      <div><span>HIGH SCORE</span><strong id="best">000000</strong></div>
+      <div><span>LEVEL</span><strong id="level">01</strong></div>
+      <div><span>SHIFT</span><strong id="time">01:30</strong></div>
+    </div>
+    <div class="screen">
+      <canvas id="field" width="480" height="300" aria-label="Arcade playfield"></canvas>
+      <div id="title" class="overlay title">
+        <img src="assets/space-jerk.png" alt="Space Jerk — Soda slinging at the speed of light">
+        <p>NO COINS NECESSARY.</p>
+        <button class="primary" id="start">▶ &nbsp; JUST PRESS START</button>
+      </div>
+      <div id="crawl" class="overlay modal" hidden>
+        <div class="panel">
+          <h1>ORDERS FROM ORBIT</h1>
+          <p>In the far reaches of the universe, one soda jerk has been entrusted with a mission of cosmic importance.</p>
+          <p>To boldly go where no soda fountain has gone before.</p>
+          <p>Armed with root beer, vanilla ice cream and a state-of-the-art caffeine cannon, you must create the greatest floats in the galaxy.</p>
+          <p>The fate of flavor is in your hands.</p>
+          <p>Godspeed, Space Jerk.</p>
+          <button id="launch" class="primary">▶ &nbsp; LAUNCH</button>
+        </div>
+      </div>
+      <div id="over" class="overlay modal" hidden>
+        <div class="panel">
+          <h1>OUT OF SPACE.<br>OUT OF TIME.</h1>
+          <p>ARE YOU THE GOAT OF FLOATS?</p>
+          <strong id="result"></strong>
+          <form id="entry">
+            <label for="initials">YOUR INITIALS</label>
+            <input id="initials" maxlength="3" size="4" pattern="[A-Za-z0-9]{1,3}" required autocomplete="off" autocapitalize="characters">
+            <button type="submit">SAVE</button>
+          </form>
+          <ol id="leaders" aria-label="Local high scores"></ol>
+          <button id="again" class="primary">↻ &nbsp; PLAY AGAIN</button>
+        </div>
+      </div>
+      <div id="warning" class="warning" hidden></div>
+    </div>
+    <div class="cannon"><span><i></i> CAFFEINE CANNON</span><progress id="charge" max="1" value="0" aria-label="Caffeine cannon charge"></progress><b id="cannon-state">STANDBY</b></div>
+  </section>
+  <section class="deck" aria-label="Game controls">
+    <div class="move"><span>MOVE</span><div><button data-move="-1" aria-label="Move left">◀</button><button data-move="1" aria-label="Move right">▶</button></div></div>
+    <button class="ingredient glass" data-shot="0"><canvas width="28" height="28" aria-hidden="true"></canvas><span>EMPTY GLASS</span><kbd>1</kbd></button>
+    <button class="ingredient beer" data-shot="1"><canvas width="28" height="28" aria-hidden="true"></canvas><span>ROOT BEER</span><kbd>2</kbd></button>
+    <button class="ingredient cream" data-shot="2"><canvas width="28" height="28" aria-hidden="true"></canvas><span>ICE CREAM</span><kbd>3</kbd></button>
+  </section>
+  <footer><span>C4 ULTIMATE ROOT BEER FLOAT</span><span>SPACE JERK <b>◆</b> ARCADE PROTOTYPE</span></footer>
+</main>
+<dialog id="instructions">
+  <h1>HOW TO PLAY</h1>
+  <p>Use <strong>← / →</strong> or the move buttons to line up your soda fountain.</p>
+  <p>Launch <strong>1</strong> to place a glass, <strong>2</strong> to fill it with root beer, and <strong>3</strong> to add ice cream. Each shot uses the nearest eligible space in your column.</p>
+  <p>Watch the cannon warning. It cashes in complete floats and clears unfinished ones. Finish several floats in the same row for bonus points.</p>
+  <p>You have 90 seconds. The cannon speeds up as your shift progresses.</p>
+  <button id="close-help" class="primary">BACK TO ARCADE</button>
+</dialog>
+</body>
+</html>
