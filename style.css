@@ -71,10 +71,9 @@ button:focus-visible, input:focus-visible { outline: 3px solid #fff6db; outline-
   object-fit: contain;
   min-height: 0;
   max-height: 68dvh;
-  mix-blend-mode: screen;
   filter: drop-shadow(0 0 18px #e56c222f);
 }
-.title p { margin: 0; font-size: clamp(12px, 2.1vmin, 23px); filter: drop-shadow(0 3px #540e00) }
+.title p { margin: 0; font-size: clamp(12px, 2.1vmin, 23px); filter: drop-shadow(0 3px #540e00) drop-shadow(0 0 5px #090104) drop-shadow(0 0 3px #090104) }
 .primary, #touch button {
   font-size: clamp(14px, 2.6vmin, 27px);
   padding: .92em 1.45em;

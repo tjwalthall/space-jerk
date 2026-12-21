@@ -1,3 +1,4 @@
+import {scenery} from './scenery.js';
 import {aim, cannonPosition} from './rules.js';
 
 async function load(file) {
@@ -7,7 +8,9 @@ async function load(file) {
   return image;
 }
 
-const [sheet, soda] = await Promise.all([load('fountain'), load('foam')]);
+const [sheet, soda, product] = await Promise.all([
+  load('fountain'), load('foam'), load('c4-root-beer-float')
+]);
 
 function canvas(width, height) {
   const surface = document.createElement('canvas');
@@ -40,12 +43,56 @@ const mugs = [null,
   tile(sheet, 1340, 146, 131, 125),
   tile(sheet, 524, 116, 141, 155, 'M524 116H646V166L665 177V271H524Z')
 ];
-const can = tile(sheet, 322, 306, 107, 201,
-  'M340 309H408L425 338V472L416 496L405 504H342L333 496L325 475V340Z');
+
+// Downsample the actual package once. Preserve its alpha and the black label,
+// with a short ramp for each material and a one-pixel backlit edge.
+function canSprite(image) {
+  const width = 45;
+  const height = 85;
+  const ctx = canvas(width, height);
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(image, 0, 0, width, height);
+  const sprite = ctx.getImageData(0, 0, width, height);
+  const data = sprite.data;
+  const ink = ['#08060e', '#191622', '#312937', '#554b52', '#887874', '#b4aaa1', '#e1dfd7', '#ffffff'];
+  const cream = ['#3d1808', '#773712', '#a95920', '#dc8933', '#ffb553', '#ffdb89', '#fff0bf', '#fffdec'];
+  ctx.clearRect(0, 0, width, height);
+  for (let i = 0; i < data.length; i += 4) {
+    const x = i / 4 % width;
+    const y = Math.floor(i / (width * 4));
+    if (data[i + 3] < 128) {
+      if ([i - 4, i + 4, i - width * 4, i + width * 4].some(j => data[j + 3] >= 128)) {
+        ctx.fillStyle = x < width * .45 ? '#ffe39e' : '#ff9021';
+        ctx.fillRect(x, y, 1, 1);
+      }
+      continue;
+    }
+    const [r, g, b] = data.subarray(i, i + 3);
+    const value = Math.floor((r + g + b) / 96);
+    if (g > 105 && g > b * 1.55 && g > .77 * r) {
+      ctx.fillStyle = g > 224 ? '#fff782' : g > 165 ? '#ffda04' : '#de8500';
+    } else {
+      ctx.fillStyle = r > b + 15 ? cream[value] : ink[value];
+    }
+    ctx.fillRect(x, y, 1, 1);
+  }
+  return ctx.canvas;
+}
+
+const can = canSprite(product);
 const rocket = tile(sheet, 340, 588, 768, 346,
   'M340 844L452 823L480 823L449 763H530L566 802H589L562 740L579 723L558 697V643L592 592H702L740 638V697L751 686L761 650H780L811 676L815 706H858V754L868 769L911 737L963 681H1018L1026 734L962 780L965 797L1030 801L1107 848V876L1008 930L485 933V905L340 891Z');
 const orbital = tile(sheet, 552, 0, 570, 190,
   'M552 0H1122V100L1000 111L983 141L942 119L901 163L870 188H800L760 152L713 111L665 142L645 107L552 91Z');
+// Fade the top of the cropped hull without painting over the nebula behind it.
+const hull = orbital.getContext('2d');
+const hullMask = hull.createLinearGradient(0, 0, 0, orbital.height * .23);
+hullMask.addColorStop(0, 'transparent');
+hullMask.addColorStop(1, '#fff');
+hull.globalCompositeOperation = 'destination-in';
+hull.fillStyle = hullMask;
+hull.fillRect(0, 0, orbital.width, orbital.height);
+
 const scoop = tile(soda, 11, 77, 159, 125,
   'M11 169L12 139L37 91L85 78L125 87L166 137L168 184L134 183L109 199L48 199L11 186Z', 80);
 const planet = tile(sheet, 1559, 79, 69, 67);
@@ -86,36 +133,53 @@ function spark(ctx, x, y, size) {
 const stars = Array.from({length: 280}, () => ({
   x: Math.random(), y: Math.random(), phase: Math.random() * 6.28, size: Math.random()
 }));
-const fizz = stars.slice(0, 45);
+
+// Stagger rising streams, keeping larger bubbles close to the foam.
+const fizz = Array.from({length: 84}, (_, i) => ({
+  x: (i + Math.random()) / 84,
+  phase: (i * .618 + Math.random() * .16) % 1,
+  size: i % 6 === 2 ? .94 + Math.random() * .06 : Math.random() * .83,
+  speed: .075 + Math.random() * .11
+}));
 let sky;
+
+function carbonation(ctx, w, h, t) {
+  const scale = Math.min(w, h);
+  const stride = w < h ? 2 : 1;
+  for (let i = 0; i < fizz.length; i += stride) {
+    const {x, phase, size, speed} = fizz[i];
+    const progress = (phase + t * speed) % 1;
+    const height = scale * (.005 + .046 * size ** 3);
+    const px = x * w + Math.sin(t * 1.7 + phase * 16) * height * .33;
+    const rise = (.34 - size * .13) * progress;
+    const py = h - (rise + .043 * (2 * x - 1) ** 2) * scale;
+    ctx.globalAlpha = Math.min(1, (1 - progress) * 7);
+    if (size > .72) glow(ctx, px, py, height * .85, '#ff840065');
+    stamp(ctx, bubble, px, py, height);
+  }
+  ctx.globalAlpha = 1;
+}
 
 function background(w, h) {
   const ctx = canvas(w, h);
-  const fill = ctx.createLinearGradient(0, 0, 0, h);
-  fill.addColorStop(0, '#020108');
-  fill.addColorStop(.56, '#050206');
-  fill.addColorStop(.85, '#200705');
-  fill.addColorStop(1, '#632106');
-  ctx.fillStyle = fill;
-  ctx.fillRect(0, 0, w, h);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(scenery(w, h), 0, 0, w, h);
   stamp(ctx, planet, w * .88, h * .14, Math.min(w, h) * .05);
-  const depth = Math.min(w * .24, h * .185);
-  const foam = canvas(w, Math.ceil(depth));
-  foam.drawImage(soda, 0, 692, 715, 249, 0, 0, w / 2, depth);
-  foam.drawImage(soda, 957, 692, 715, 249, w / 2, 0, w / 2, depth);
-  foam.globalCompositeOperation = 'destination-in';
-  const fade = foam.createLinearGradient(0, 0, 0, depth);
-  fade.addColorStop(0, 'transparent');
-  fade.addColorStop(.65, '#fff');
-  foam.fillStyle = fade;
-  foam.fillRect(0, 0, w, depth);
-  ctx.globalCompositeOperation = 'screen';
-  ctx.drawImage(foam.canvas, 0, h - depth);
+  // Catch the crests with clusters of bright, half-submerged pearls.
+  const groups = w < h ? 6 : 12;
+  for (let i = 0; i < groups; i++) {
+    const u = (i + .48 + .22 * Math.sin(i * 5)) / groups;
+    const diameter = Math.min(w, h) * (.025 + .019 * Math.cos(i * 2.5));
+    const y = h - Math.min(.112 * h, .09 * w) * (.22 + .6 * (2 * u - 1) ** 2);
+    stamp(ctx, bubble, w * u, y, diameter);
+    stamp(ctx, bubble, w * u + diameter * .6, y - diameter * .21, diameter * .38);
+  }
   return ctx.canvas;
 }
 
 export function space(ctx, t) {
   const {width: w, height: h} = ctx.canvas;
+  if (!w || !h) return;
   if (sky?.width !== w || sky?.height !== h) sky = background(w, h);
   ctx.drawImage(sky, 0, 0);
   for (const {x, y, phase, size} of stars) {
@@ -129,12 +193,7 @@ export function space(ctx, t) {
       ctx.fillRect(px, py, width, width);
     }
   }
-  for (const {x, y, phase, size} of fizz) {
-    const progress = (y + t * (.04 + size * .05)) % 1;
-    ctx.globalAlpha = 1 - progress;
-    stamp(ctx, bubble, x * w + Math.sin(t + phase) * 9, h * (1 - progress * .46), 6 + size ** 3 * 30);
-  }
-  ctx.globalAlpha = 1;
+  carbonation(ctx, w, h, t);
 }
 
 // All gameplay coordinates use logical columns and rows so resizing preserves shots.
@@ -157,13 +216,7 @@ function drawGun(ctx, game, grid, t) {
   const height = Math.min(grid.h * .121, grid.w * .126);
   const x = grid.x(cannonPosition(game));
   const y = top + height * .78;
-  // Fade the cropped upper hull into the starfield below the score.
   stamp(ctx, orbital, x, top + height / 2, height);
-  const shadow = ctx.createLinearGradient(0, top, 0, top + height * .23);
-  shadow.addColorStop(0, '#020108');
-  shadow.addColorStop(1, 'transparent');
-  ctx.fillStyle = shadow;
-  ctx.fillRect(x - height * 1.51, top - 1, height * 3.02, height * .24);
   if (cannon.armed) {
     const power = Math.max(0, (game.time - cannon.start) / cannon.duration);
     glow(ctx, x, y, height * (.3 + power * .65), '#ff8300df');
@@ -247,18 +300,20 @@ function drawCashout(ctx, grid, effect, age, refills) {
     ctx.globalAlpha = Math.min(1, Math.max(0, (1 - age * fading) * 3));
     if (awards[row]) {
       glow(ctx, x, y, size * .7, '#ff9900a0');
-      stamp(ctx, can, x, y, size * .79);
+      ctx.imageSmoothingEnabled = false;
+      stamp(ctx, can, x, y, size * .84);
+      ctx.imageSmoothingEnabled = true;
       ctx.textAlign = 'center';
       ctx.font = '900 ' + Math.round(size * .2) + 'px monospace';
       ctx.lineWidth = 4;
       ctx.strokeStyle = '#380a00';
       ctx.fillStyle = '#ffda30';
-      ctx.strokeText('+' + awards[row], x, y - size * .4);
-      ctx.fillText('+' + awards[row], x, y - size * .4);
+      ctx.strokeText('+' + awards[row], x, y - size * .41);
+      ctx.fillText('+' + awards[row], x, y - size * .41);
     }
     for (let i = 0; i < 17; i++) {
       const angle = i * 2.4 + row;
-      const radius = size * (.30 + Math.sqrt(age) * (.33 + (i % 4) * .19));
+      const radius = size * ((awards[row] ? .43 : .18) + Math.sqrt(age) * (.33 + (i % 4) * .19));
       const px = x + Math.cos(angle) * radius;
       const py = y + Math.sin(angle) * radius + size * age * age * .45;
       if (awards[row] && i % 3 === 0) spark(ctx, px, py, (1 - age) * 10);

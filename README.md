@@ -17,7 +17,8 @@ Tap the timer or press **P** for pause and controls. **M** toggles sound. The to
 ## Files
 
 - `assets/space-jerk.png` is the supplied logo. `assets/fountain.png` and `assets/foam.png` are the two supplied gameplay illustrations used as sprite sheets.
-- `art.js` defines sprite regions, animation and responsive layout.
+- `art.js` defines sprite regions, animation and responsive layout. It renders the supplied `assets/c4-root-beer-float.png` package as a 45 × 85 pixel sprite.
+- `scenery.js` draws the amber nebula and vanilla foam at the current screen aspect ratio.
 - `lettering.js` draws the arcade lettering.
 - `rules.js` handles serving, cannon movement and scoring.
 - `game.js` runs the round, input, animation timing and local leaderboard.
