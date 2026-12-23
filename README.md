@@ -1,6 +1,6 @@
 # SPACE JERK
 
-A 90-second browser arcade game for C4 Ultimate Root Beer Float.
+A browser arcade game for C4 Ultimate Root Beer Float.
 
 ## Run
 
@@ -8,9 +8,13 @@ Serve the repository root with any static server, such as `python3 -m http.serve
 
 ## Play
 
-Press **Space** or tap **Serve** once per ingredient. Three presses place a glass, pour the root beer and add vanilla ice cream. The fountain works up a column and automatically finds the next open spot. Use **← / →** or **A / D** to steer, or tap a column to serve there. A full board banks extra presses until the cannon makes room.
+Fill all 36 spots with finished floats before the 30-second timer runs out. The center display tracks your level and how many complete floats are currently on screen.
 
-Watch the moving cannon glow. A vertical strike turns completed floats into cans worth 500 points for the first, 625 for the second, and 125 more for each successive float in that column. Partial orders burst for zero points. The cannon speeds up over the shift. Both landscape (9 × 4) and portrait (6 × 6) have 36 spots. Orientation is chosen when the round starts.
+Press **Space** or tap **Serve** once per ingredient. Three presses place a glass, pour the root beer and add vanilla ice cream. The fountain works up a column and automatically finds the next open spot. Use **← / →** or **A / D** to steer, or tap a column to serve there.
+
+Watch the alien cannon glow. Refill each column it clears. A vertical strike turns completed floats into cans worth 500 points for the first, 625 for the second, and 125 more for each successive float in that column. Partial orders burst for zero points. When all 36 spots hold finished floats, the ultra laser sweeps the board, turns every float into a C4 can and awards 36,000 points. Press Space or tap the next level button to start a fresh 30 seconds with your score intact. The alien cannon moves and fires faster each level. Running out of time ends the run.
+
+Both landscape (9 × 4) and portrait (6 × 6) have 36 spots. Each level uses the current orientation at launch. Portrait gives you more time between shots because a strike clears six spots.
 
 Tap the timer or press **P** for pause and controls. **M** toggles sound. The top five scores are saved in the current browser.
 

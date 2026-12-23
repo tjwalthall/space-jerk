@@ -1,7 +1,7 @@
-import {space, recipe, layout, drawGame} from './art.js';
+import {space, recipe, layout, drawGame, drawUltra, ULTRA_DURATION} from './art.js';
 import {lettering} from './lettering.js';
 import {ArcadeAudio} from './audio.js';
-import {SHIFT, aim, createGame, serve, advanceCannon} from './rules.js';
+import {LEVEL_SECONDS, SPOTS, ULTRA_POINTS, createGame, serve, advanceCannon} from './rules.js';
 
 const $ = id => document.getElementById(id);
 const ctx = $('field').getContext('2d');
@@ -9,7 +9,7 @@ const audio = new ArcadeAudio();
 const formatScore = value => String(value).padStart(6, '0');
 const storageKey = 'space-jerk-scores-v1';
 const prefersReducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const overlays = ['title', 'crawl', 'over'];
+const overlays = ['title', 'crawl', 'clear', 'over'];
 let leaders = [];
 try {
   const stored = JSON.parse(localStorage.getItem(storageKey));
@@ -24,14 +24,16 @@ let shots = [];
 let hits = [];
 let time = 0;
 let previousFrame;
+let ultraTime = 0;
 let movement;
 
 function show(screen) {
   mode = screen;
   movement = undefined;
   for (const id of overlays) $(id).hidden = id !== screen;
-  $('hud').hidden = $('touch').hidden = screen !== 'play';
-  $('utility').hidden = screen === 'play';
+  const active = screen === 'play' || screen === 'ultra';
+  $('hud').hidden = $('touch').hidden = !active;
+  $('utility').hidden = active || screen === 'clear';
   resize();
 }
 
@@ -43,19 +45,30 @@ function resize() {
   ctx.imageSmoothingEnabled = true;
 }
 
-function start() {
+function startLevel(level, score) {
   audio.unlock();
   audio.next = audio.step = 0;
   shots = [];
   hits = [];
   show('play');
-  game = createGame(ctx.canvas.width < ctx.canvas.height ? 6 : 9);
+  game = createGame(ctx.canvas.width < ctx.canvas.height ? 6 : 9, level, score);
+  previousFrame = undefined;
   updateHud();
   document.activeElement.blur();
 }
 
+function start() {
+  startLevel(1, 0);
+}
+
+function nextLevel() {
+  if (mode === 'clear') startLevel(game.level + 1, game.score);
+}
+
 function updateHud() {
-  const remaining = Math.ceil(SHIFT - game.time);
+  const remaining = Math.ceil(LEVEL_SECONDS - game.time);
+  const progress = 'LV ' + game.level + '  ' + String(game.floats).padStart(2, '0') + '/' + SPOTS;
+  lettering($('progress'), mode === 'ultra' ? 'ULTRA LASER' : progress, mode === 'ultra');
   lettering($('score'), formatScore(game.score), true);
   lettering($('time'), Math.floor(remaining / 60) + ':' + String(remaining % 60).padStart(2, '0'), true);
 }
@@ -67,8 +80,13 @@ function playing() {
 function launch() {
   if (!playing()) return;
   const order = serve(game);
-  if (!order) {
-    audio.effect('pop');
+  if (!order) return;
+  if (game.floats === SPOTS) {
+    // Lock the win on the input frame, before the next timer tick or alien shot.
+    show('ultra');
+    ultraTime = 0;
+    updateHud();
+    audio.effect('beam');
     return;
   }
   const duration = prefersReducedMotion ? 0 : .085 + .16 * order.row / game.rows;
@@ -95,27 +113,35 @@ function beginMove(direction, owner) {
 }
 
 function update(dt) {
-  if (!playing()) return;
-  game.time = Math.min(SHIFT, game.time + dt);
+  if (document.hidden || $('instructions').open) return;
+  if (mode === 'ultra') {
+    ultraTime += dt;
+    if (ultraTime >= ULTRA_DURATION) {
+      show('clear');
+      lettering($('cleared'), 'LEVEL ' + game.level + ' CLEAR', true);
+      $('reward').textContent = '+' + ULTRA_POINTS.toLocaleString() + ' POINTS';
+      $('next').textContent = '▶ START LEVEL ' + (game.level + 1);
+      $('next').focus({preventScroll: true});
+    }
+    return;
+  }
+  if (mode !== 'play') return;
+  game.time = Math.min(LEVEL_SECONDS, game.time + dt);
+  if (game.time >= LEVEL_SECONDS) {
+    finish();
+    return;
+  }
   if (movement && time >= movement.next) {
     move(movement.direction);
     movement.next = time + .14;
   }
-  if (game.waiting && !aim(game)) game.cannon.armed = true;
   game.ship += (game.column - game.ship) * Math.min(1, dt * 22);
   const hit = advanceCannon(game);
   if (hit) {
-    game.nextServe = game.time + .18;
     hits.push({...hit, time: game.time});
     shots = shots.filter(shot => shot.column !== hit.column);
     audio.effect('beam');
     if (hit.awards.some(Boolean)) audio.effect('score');
-  }
-  // Drain a full-board burst in order, keeping each newly launched ingredient visible.
-  if (game.waiting && game.time >= game.nextServe && aim(game)) {
-    game.waiting--;
-    launch();
-    game.nextServe = game.time + .055;
   }
   hits = hits.filter(hit => game.time - hit.time < 1);
   shots = shots.filter(shot => {
@@ -125,11 +151,11 @@ function update(dt) {
   });
   audio.music(game.time);
   updateHud();
-  if (game.time >= SHIFT) finish();
 }
 
 function finish() {
   show('over');
+  $('reached').textContent = `LEVEL ${game.level} · ${game.floats}/${SPOTS} FLOATS`;
   $('result').textContent = `${game.score.toLocaleString()} POINTS`;
   $('entry').hidden = false;
   $('entry').reset();
@@ -167,6 +193,7 @@ function opening() {
 $('start').addEventListener('click', opening);
 $('launch').addEventListener('click', start);
 $('again').addEventListener('click', start);
+$('next').addEventListener('click', nextLevel);
 $('help').addEventListener('click', () => {
   movement = undefined;
   $('instructions').showModal();
@@ -215,6 +242,7 @@ window.addEventListener('keydown', event => {
     if (event.repeat) return;
     if (mode === 'title') opening();
     else if (mode === 'crawl') start();
+    else if (mode === 'clear') nextLevel();
     else if (event.code === 'Space') launch();
     return;
   }
@@ -234,13 +262,14 @@ window.addEventListener('resize', resize);
 document.addEventListener('visibilitychange', () => { previousFrame = undefined; });
 
 function frame(timestamp) {
-  const dt = previousFrame === undefined ? 0 : Math.min(.1, (timestamp - previousFrame) / 1000);
+  const dt = previousFrame === undefined ? 0 : (timestamp - previousFrame) / 1000;
   previousFrame = timestamp;
   if (!$('instructions').open) time += dt;
   update(dt);
   const visualTime = prefersReducedMotion ? 0 : time;
   space(ctx, visualTime);
   if (mode === 'play') drawGame(ctx, game, shots, hits, visualTime);
+  if (mode === 'ultra') drawUltra(ctx, game, ultraTime, visualTime, prefersReducedMotion);
   requestAnimationFrame(frame);
 }
 

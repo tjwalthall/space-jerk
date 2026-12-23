@@ -288,6 +288,13 @@ function drawShot(ctx, grid, shot, nozzle, time) {
   } else stamp(ctx, shot.stage === 1 ? mugs[1] : scoop, x, y, size);
 }
 
+function drawCan(ctx, x, y, size) {
+  glow(ctx, x, y, size * .7, '#ff9900a0');
+  ctx.imageSmoothingEnabled = false;
+  stamp(ctx, can, x, y, size * .84);
+  ctx.imageSmoothingEnabled = true;
+}
+
 function drawCashout(ctx, grid, effect, age, refills) {
   const {column, cells, awards} = effect;
   const x = grid.x(column);
@@ -299,10 +306,7 @@ function drawCashout(ctx, grid, effect, age, refills) {
     ctx.save();
     ctx.globalAlpha = Math.min(1, Math.max(0, (1 - age * fading) * 3));
     if (awards[row]) {
-      glow(ctx, x, y, size * .7, '#ff9900a0');
-      ctx.imageSmoothingEnabled = false;
-      stamp(ctx, can, x, y, size * .84);
-      ctx.imageSmoothingEnabled = true;
+      drawCan(ctx, x, y, size);
       ctx.textAlign = 'center';
       ctx.font = '900 ' + Math.round(size * .2) + 'px monospace';
       ctx.lineWidth = 4;
@@ -348,5 +352,64 @@ export function drawGame(ctx, game, shots, hits, t) {
     const age = game.time - hit.time;
     if (age < .29) drawBeam(ctx, grid.x(hit.column), gunY, grid, age);
     drawCashout(ctx, grid, hit, age, game.board[hit.column]);
+  }
+}
+
+// The pilot's beam climbs through the rows, then holds the full board of cans.
+export const ULTRA_DURATION = 2.75;
+
+function ultraBeam(ctx, grid, nozzle, y, power) {
+  const {cell, w} = grid;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalAlpha = power;
+  for (const [width, color] of [[.62, '#ff670026'], [.28, '#ff67006a'], [.1, '#ffb700'], [.04, '#fffadc']]) {
+    const thickness = cell * width;
+    ctx.fillStyle = color;
+    ctx.fillRect(nozzle.x - thickness / 2, y, thickness, nozzle.y - y);
+    ctx.fillRect(0, y - thickness / 2, w, thickness);
+  }
+  spark(ctx, nozzle.x, y, cell * .53);
+  spark(ctx, nozzle.x, nozzle.y, cell * .26);
+  ctx.restore();
+}
+
+export function drawUltra(ctx, game, elapsed, t, reduced) {
+  const grid = layout(ctx, game);
+  const nozzle = drawPilot(ctx, grid, game, t);
+  const bottom = grid.y(0) + grid.cell / 2;
+  const top = grid.y(game.rows - 1) - grid.cell / 2;
+  const sweep = Math.min(1, Math.max(0, (elapsed - .25) / 1.1));
+  const beamY = bottom - (bottom - top) * sweep;
+  const fade = Math.min(1, Math.max(0, (ULTRA_DURATION - elapsed) / .45));
+  ctx.save();
+  ctx.globalAlpha = fade;
+  for (let row = 0; row < game.rows; row++) {
+    const y = grid.y(row);
+    const converted = reduced ? elapsed >= .3 : y >= beamY;
+    for (let column = 0; column < game.columns; column++) {
+      const x = grid.x(column);
+      if (!converted) {
+        stamp(ctx, mugs[3], x, y, grid.cell * .9);
+        continue;
+      }
+      const phase = column * 2.4 + row * 1.5 + t * 4;
+      const size = grid.cell * (reduced ? 1 : fade * (1 + Math.sin(phase) * .045));
+      drawCan(ctx, x, y, size);
+      if (reduced) continue;
+      for (let i = 0; i < 3; i++) {
+        const angle = phase + i * 2.1;
+        const radius = grid.cell * (.39 + (1 - fade) * .48);
+        spark(ctx, x + Math.cos(angle) * radius, y + Math.sin(angle) * radius,
+          grid.cell * (.045 + .03 * Math.sin(angle * 3)));
+      }
+    }
+  }
+  ctx.restore();
+  if (reduced) return;
+  if (elapsed < .25) {
+    spark(ctx, nozzle.x, nozzle.y, grid.cell * elapsed * 1.65);
+  } else if (elapsed < 1.5) {
+    ultraBeam(ctx, grid, nozzle, beamY, Math.min(1, (1.5 - elapsed) / .15));
   }
 }

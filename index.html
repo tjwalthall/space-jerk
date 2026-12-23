@@ -16,7 +16,8 @@
   <div class="screen">
     <canvas id="field" aria-label="Space Jerk arcade playfield"></canvas>
     <div id="hud" hidden>
-      <button id="timer" title="Pause and show controls (P)"><span>TIME</span><strong id="time">1:30</strong></button>
+      <button id="timer" title="Pause and show controls (P)"><span>TIME</span><strong id="time">0:30</strong></button>
+      <div id="progress" title="Level and completed floats"></div>
       <div><span>SCORE</span><strong id="score">000000</strong></div>
     </div>
     <div id="utility" class="utility">
@@ -36,14 +37,24 @@
         <p>Armed with root beer, vanilla ice cream and a state-of-the-art caffeine cannon, you must create the greatest floats in the galaxy.</p>
         <p>The fate of flavor is in your hands.</p>
         <p>Godspeed, Space Jerk.</p>
-        <div class="hint">SPACE / TAP TO SERVE<br>GLASS → ROOT BEER → ICE CREAM<br>TAP TIME TO PAUSE</div>
+        <div class="hint">FILL ALL 36 SPOTS IN 30 SECONDS<br>Beat the alien laser to clear the level.<br><br>SPACE / TAP TO SERVE<br>GLASS → ROOT BEER → ICE CREAM</div>
         <button id="launch" class="primary">▶ LAUNCH</button>
+      </div>
+    </div>
+    <div id="clear" class="overlay modal" hidden>
+      <div class="panel">
+        <h1 id="cleared"></h1>
+        <p>36 FLOATS → 36 C4 CANS</p>
+        <strong id="reward"></strong>
+        <p>The alien laser is speeding up!</p>
+        <button id="next" class="primary"></button>
       </div>
     </div>
     <div id="over" class="overlay modal" hidden>
       <div class="panel">
         <h1>OUT OF SPACE.<br>OUT OF TIME.</h1>
         <p>ARE YOU THE GOAT OF FLOATS?</p>
+        <p id="reached"></p>
         <strong id="result"></strong>
         <form id="entry">
           <label for="initials">YOUR INITIALS</label>
@@ -63,13 +74,15 @@
 </main>
 <dialog id="instructions">
   <h1>HOW TO PLAY</h1>
+  <p>You have <strong>30 seconds</strong> to fill the board with 36 finished floats.</p>
   <p>Press <strong>Space</strong> or tap <strong>Serve</strong> three times to build a float. Each press adds one ingredient.</p>
   <div class="recipe" aria-label="Glass, then root beer, then vanilla ice cream">
     <canvas width="290" height="80"></canvas>
   </div>
   <p>The fountain fills each column from the bottom up, then moves on. Use <strong>← / →</strong> to steer or tap a column to serve there.</p>
-  <p>Watch for the cannon to glow. Its vertical beam turns finished floats into C4 cans worth <strong>500 points</strong> each, plus a bonus for clearing several at once. Unfinished orders burst.</p>
-  <p>Score as much as you can in 90 seconds.</p>
+  <p>When the alien cannon glows, it’s about to clear a column. Finished floats earn points. Refill the gaps to reach 36.</p>
+  <p>Fill the board to fire the <strong>ultra laser</strong> and turn every float into a C4 can. Each level brings a faster laser.</p>
+  <p>Tap the timer or press P to pause.</p>
   <button id="toggle-audio">SOUND ON</button>
   <button id="close-help" class="primary">BACK TO ARCADE</button>
 </dialog>

@@ -61,6 +61,18 @@ button:focus-visible, input:focus-visible { outline: 3px solid #fff6db; outline-
   box-shadow: 0 -3px #fa3140, 0 3px #fa3140, -3px 0 #fa3140, 3px 0 #fa3140;
   border-radius: .32em;
 }
+#hud #progress {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  font-size: .8em;
+  background: none;
+  box-shadow: none;
+  filter: drop-shadow(0 2px 2px #160501);
+}
+#cleared { display: flex; justify-content: center; font-size: min(5.7vw, 32px) }
+#reward { color: var(--gold); font-size: 1.25em }
 #hud strong { color: #ffc425 }
 #timer { font-size: inherit; pointer-events: auto }
 #toggle-audio { color: #ffd065; padding: .8em; margin-right: 10px }
@@ -121,7 +133,7 @@ form input, form button { border: 2px solid var(--gold); padding: 6px; text-alig
   }
   #touch button { padding: 0; min-height: clamp(40px, 8dvh, 68px); font-size: 20px }
   #touch button[data-move] { background: #340907 }
-  #hud { left: 3%; right: 3%; font-size: min(2.85vw, 2.5dvh) }
+  #hud { left: 3%; right: 3%; font-size: min(2.6vw, 2.5dvh) }
   #hud > :is(div, button) { padding: .5em .45em; gap: .4em }
   .utility { right: 4% }
   .title img { width: 96% }
